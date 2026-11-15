@@ -12,7 +12,7 @@ def parse_ir_file(file_path):
               y contiene claves como 'name', 'type', 'protocol', 'address', 'command'.
     """
     commands = []
-    current_command = {}
+    current_command = None
     
     if not os.path.exists(file_path):
         return []
@@ -34,8 +34,7 @@ def parse_ir_file(file_path):
                 if key == 'name':
                     if current_command:
                         commands.append(current_command)
-                    current_command = {}
-                    current_command['name'] = value
+                    current_command = {'name': value}
                 else:
                     if current_command is not None:
                          current_command[key] = value

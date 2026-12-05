@@ -3,148 +3,141 @@ import cv2
 import time
 import serial
 import mediapipe as mp
-import os
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
-                             QHBoxLayout, QLabel, QPushButton, QFileDialog, 
-                             QTableWidget, QTableWidgetItem, QHeaderView, QTextEdit,
-                             QTreeView, QSplitter, QLineEdit, QFrame, QListWidget,
-                             QListWidgetItem, QStackedWidget)
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, pyqtSlot, QDir, QSortFilterProxyModel, QTimer
-from PyQt6.QtGui import QImage, QPixmap, QFileSystemModel, QFont, QPalette, QColor
+from html import escape
+from pathlib import Path
+
+from PyQt6.QtCore import QRect, Qt, QThread, pyqtSignal, pyqtSlot, QSortFilterProxyModel
+from PyQt6.QtGui import QIcon, QImage, QPainter, QPixmap, QStandardItem, QStandardItemModel
+from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtWidgets import (
+    QAbstractItemView, QApplication, QFrame, QHeaderView, QHBoxLayout, QLabel,
+    QLineEdit, QMainWindow, QSizePolicy, QSplitter, QTableWidget,
+    QTableWidgetItem, QTextEdit, QTreeView, QVBoxLayout, QWidget,
+)
 
 # Import the parser
 from irdb_parser import parse_ir_file
 
 # --- Configuración ---
-SERIAL_PORT = '/dev/ttyUSB0'
 BAUD_RATE = 115200
 CAMERA_INDEX = 0
 
-# --- Tema Claro ---
-LIGHT_STYLE = """
-QMainWindow {
-    background-color: #f5f7fa;
+ROOT = Path(__file__).resolve().parent
+DEVICE_PATH = Qt.ItemDataRole.UserRole + 1
+
+APP_STYLE = """
+QMainWindow { background: #0c1519; }
+QWidget { color: #e5f3f0; font-size: 13px; }
+QFrame#header, QFrame#panel {
+    background: #142126;
+    border: 1px solid #294047;
+    border-radius: 14px;
 }
-QWidget {
-    background-color: #f5f7fa;
-    color: #2d3436;
-    font-family: 'Segoe UI', Arial, sans-serif;
+QLabel#brand { font-size: 28px; font-weight: bold; }
+QLabel#section { font-size: 17px; font-weight: bold; }
+QLabel#hint { color: #a8bdbd; }
+QLabel#status {
+    background: #26353c; color: #d7e6eb; border-radius: 11px;
+    font-weight: bold; padding: 8px 12px;
 }
-QLabel {
-    color: #2d3436;
-}
-QLabel#title {
-    font-size: 14px;
-    font-weight: bold;
-    color: #6c5ce7;
-    padding: 8px;
-}
-QLineEdit {
-    background-color: #ffffff;
-    border: 2px solid #dfe6e9;
-    border-radius: 8px;
-    padding: 10px;
-    color: #2d3436;
-    font-size: 13px;
-}
-QLineEdit:focus {
-    border: 2px solid #6c5ce7;
-}
-QListWidget {
-    background-color: #ffffff;
-    border: 1px solid #dfe6e9;
-    border-radius: 8px;
-    padding: 5px;
-}
-QListWidget::item {
-    padding: 10px;
-    border-radius: 6px;
-    margin: 2px;
-}
-QListWidget::item:hover {
-    background-color: #e8f4fd;
-}
-QListWidget::item:selected {
-    background-color: #6c5ce7;
-    color: white;
-}
-QTreeView {
-    background-color: #ffffff;
-    border: 1px solid #dfe6e9;
+QLabel#status[state="live"] { background: #193d35; color: #a5ffdf; }
+QLabel#status[state="offline"] { background: #3d3020; color: #ffe1a2; }
+QLabel#preview {
+    background: #0b1519; color: #a8bdbd; border: 1px solid #294047;
     border-radius: 8px;
 }
-QTreeView::item {
-    padding: 6px;
+QLineEdit, QTreeView, QTableWidget, QTextEdit {
+    background: #0f1b20; border: 1px solid #294047; border-radius: 8px;
+    selection-background-color: #28554e; selection-color: #f0fff9;
 }
-QTreeView::item:hover {
-    background-color: #e8f4fd;
+QLineEdit { padding: 9px; placeholder-text-color: #a8bdbd; }
+QLineEdit:focus, QTreeView:focus, QTableWidget:focus, QTextEdit:focus {
+    border-color: #48e2ac;
 }
-QTreeView::item:selected {
-    background-color: #6c5ce7;
-    color: white;
-}
-QTextEdit {
-    background-color: #ffffff;
-    border: 1px solid #dfe6e9;
-    border-radius: 8px;
-    padding: 10px;
-    font-family: 'Consolas', monospace;
-    font-size: 12px;
-}
-QTableWidget {
-    background-color: #ffffff;
-    border: 1px solid #dfe6e9;
-    border-radius: 8px;
-    gridline-color: #dfe6e9;
-}
-QTableWidget::item {
-    padding: 8px;
-}
-QTableWidget::item:alternate {
-    background-color: #f8f9fa;
-}
+QTreeView { show-decoration-selected: 1; }
+QTreeView::item { padding: 5px 2px; }
+QTreeView::item:hover:!selected { background: #1b3439; }
+QTableWidget { alternate-background-color: #17282e; }
+QHeaderView { background: #1e3339; }
 QHeaderView::section {
-    background-color: #6c5ce7;
-    color: white;
-    padding: 10px;
-    border: none;
-    font-weight: bold;
+    background: #1e3339; color: #c5e1dd; font-weight: bold;
+    border: 0; padding: 8px 6px;
 }
-QSplitter::handle {
-    background-color: #dfe6e9;
-    width: 3px;
-}
-QPushButton {
-    background-color: #6c5ce7;
-    color: white;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 20px;
-    font-weight: bold;
-}
-QPushButton:hover {
-    background-color: #a29bfe;
-}
-QPushButton:pressed {
-    background-color: #5b4cdb;
-}
-QScrollBar:vertical {
-    background-color: #f5f7fa;
-    width: 10px;
-    border-radius: 5px;
-}
-QScrollBar::handle:vertical {
-    background-color: #dfe6e9;
-    border-radius: 5px;
-    min-height: 20px;
-}
-QScrollBar::handle:vertical:hover {
-    background-color: #6c5ce7;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0px;
-}
+QTextEdit { padding: 4px; }
+QSplitter::handle { background: transparent; }
+QSplitter::handle:hover { background: #294047; }
+QScrollBar:vertical { background: #142126; width: 10px; }
+QScrollBar:horizontal { background: #142126; height: 10px; }
+QScrollBar::handle { background: #466369; border-radius: 4px; min-height: 20px; min-width: 20px; }
+QScrollBar::handle:hover { background: #65988d; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 """
+
+
+def styled_label(text, role):
+    label = QLabel(text)
+    label.setObjectName(role)
+    return label
+
+
+def make_panel(title):
+    panel = QFrame()
+    panel.setObjectName("panel")
+    layout = QVBoxLayout(panel)
+    layout.setContentsMargins(14, 14, 14, 14)
+    layout.setSpacing(10)
+    layout.addWidget(styled_label(title, "section"))
+    return panel, layout
+
+
+def device_model(root, parent):
+    model = QStandardItemModel(parent)
+    folders = {root: model.invisibleRootItem()}
+
+    def folder_item(path):
+        if path not in folders:
+            item = QStandardItem(path.name.replace("_", " "))
+            folder_item(path.parent).appendRow(item)
+            folders[path] = item
+        return folders[path]
+
+    for path in sorted(root.rglob("*.ir"), key=lambda p: p.as_posix().casefold()):
+        item = QStandardItem(path.stem)
+        item.setData(str(path), DEVICE_PATH)
+        folder_item(path.parent).appendRow(item)
+    return model
+
+
+class CameraPreview(QLabel):
+    def __init__(self):
+        super().__init__("Esperando imagen de la cámara…")
+        self.setObjectName("preview")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setWordWrap(True)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        self.setMinimumHeight(200)
+        self.frame = QImage()
+
+    def set_frame(self, image):
+        if self.frame.isNull() and not image.isNull():
+            self.clear()
+        self.frame = image
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.frame.isNull():
+            return
+
+        area = self.contentsRect().adjusted(2, 2, -2, -2)
+        size = self.frame.size()
+        size.scale(area.size(), Qt.AspectRatioMode.KeepAspectRatio)
+        target = QRect(area.topLeft(), size)
+        target.moveCenter(area.center())
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.drawImage(target, self.frame)
 
 # --- Mapeo de Gestos a Comandos ---
 GESTURE_TO_IR_NAMES = {
@@ -273,6 +266,7 @@ class VideoThread(QThread):
     send_serial_signal = pyqtSignal(str)
     serial_response_signal = pyqtSignal(str)
     connection_status_signal = pyqtSignal(bool)
+    camera_status_signal = pyqtSignal(bool)
 
     def __init__(self):
         super().__init__()
@@ -340,14 +334,23 @@ class VideoThread(QThread):
         last_sent_time = 0
         SEND_COOLDOWN = 0.8 # Respuesta ligeramente más rápida
 
-        # Intento de conexión inicial (en hilo, para no bloquear UI)
         self.try_connect()
+        self.last_reconnect_attempt = time.monotonic()
+        camera_ready = None
 
         while self._run_flag:
-            success, image = cap.read()
-            if not success:
-                continue
+            now = time.monotonic()
+            if self.ser is None and now - self.last_reconnect_attempt > self.RECONNECT_INTERVAL:
+                self.last_reconnect_attempt = now
+                self.try_connect()
 
+            success, image = cap.read()
+            if success != camera_ready:
+                camera_ready = success
+                self.camera_status_signal.emit(success)
+            if not success:
+                self.msleep(100)
+                continue
             image = cv2.flip(image, 1)
             image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             results = hands.process(image_rgb)
@@ -391,8 +394,7 @@ class VideoThread(QThread):
             h, w, ch = image_rgb.shape
             bytes_per_line = ch * w
             convert_to_Qt_format = QImage(image_rgb.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
-            p = convert_to_Qt_format.scaled(640, 480, Qt.AspectRatioMode.KeepAspectRatio)
-            self.change_pixmap_signal.emit(p)
+            self.change_pixmap_signal.emit(convert_to_Qt_format.copy())
             
             # Leer respuestas ESP32
             if self.ser and self.ser.in_waiting > 0:
@@ -404,11 +406,6 @@ class VideoThread(QThread):
                     self.ser = None
                     self.connection_status_signal.emit(False)
             
-            # Auto-reconectar
-            if self.ser is None and (time.time() - self.last_reconnect_attempt > self.RECONNECT_INTERVAL):
-                self.last_reconnect_attempt = time.time()
-                self.try_connect()
-
         cap.release()
         if self.ser:
             self.ser.close()
@@ -420,115 +417,117 @@ class VideoThread(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Control IR por Gestos")
-        self.resize(1300, 750)
-        
-        # Guardar comandos IR cargados
+        self.setWindowTitle("Remote IR Hand")
+        logo_svg = QSvgRenderer(str(ROOT / "logo.svg"))
+        logo_pixmap = QPixmap(104, 104)
+        logo_pixmap.fill(Qt.GlobalColor.transparent)
+        with QPainter(logo_pixmap) as painter:
+            logo_svg.render(painter)
+        logo_pixmap.setDevicePixelRatio(2)
+        self.setWindowIcon(QIcon(logo_pixmap))
+        self.setStyleSheet(APP_STYLE)
+        self.resize(1180, 700)
+        self.setMinimumSize(890, 520)
         self.ir_commands = {}
-        
-        # Todos los archivos IR para búsqueda
-        self.all_ir_files = []
 
-        # Widget Central
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
-        main_layout = QHBoxLayout(central_widget)
-        main_layout.setContentsMargins(15, 15, 15, 15)
-        main_layout.setSpacing(15)
+        main_layout = QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(16, 16, 16, 16)
+        main_layout.setSpacing(14)
 
-        # Separadores para áreas redimensionables
+        header = QFrame()
+        header.setObjectName("header")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(16, 12, 16, 12)
+        header_layout.setSpacing(12)
+        logo = QLabel()
+        logo.setPixmap(logo_pixmap)
+        header_layout.addWidget(logo)
+        brand = QVBoxLayout()
+        brand.setSpacing(2)
+        brand.addWidget(styled_label("Remote IR Hand", "brand"))
+        brand.addWidget(styled_label("Control infrarrojo por gestos", "hint"))
+        header_layout.addLayout(brand, stretch=1)
+        self.status_label = styled_label("Buscando ESP32…", "status")
+        header_layout.addWidget(self.status_label)
+        main_layout.addWidget(header)
+
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        main_layout.addWidget(splitter)
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(10)
+        main_layout.addWidget(splitter, stretch=1)
 
-        # --- Lado Izquierdo: Búsqueda y Lista de Archivos ---
-        file_browser_widget = QWidget()
-        file_browser_layout = QVBoxLayout(file_browser_widget)
-        file_browser_layout.setContentsMargins(0, 0, 0, 0)
-        file_browser_layout.setSpacing(10)
-        
-        lbl_browser = QLabel("Dispositivos IRDB")
-        lbl_browser.setObjectName("title")
-        file_browser_layout.addWidget(lbl_browser)
-        
-        # Caja de búsqueda
+        file_browser_widget, file_browser_layout = make_panel("Dispositivos")
         self.search_box = QLineEdit()
-        self.search_box.setPlaceholderText("Buscar dispositivo (ej: Samsung, Epson...)")
+        self.search_box.setPlaceholderText("Buscar marca o modelo")
+        self.search_box.setAccessibleName("Buscar dispositivo")
+        self.search_box.setClearButtonEnabled(True)
         self.search_box.textChanged.connect(self.filter_files)
         file_browser_layout.addWidget(self.search_box)
 
-        # --- Vista de Árbol con Búsqueda ---
-        self.file_model = QFileSystemModel()
-        self.file_model.setRootPath(os.path.abspath("./IRDB"))
-        self.file_model.setNameFilters(["*.ir"])
-        self.file_model.setNameFilterDisables(False)
+        self.file_model = device_model(ROOT / "IRDB", self)
         
         self.proxy_model = QSortFilterProxyModel()
         self.proxy_model.setSourceModel(self.file_model)
         self.proxy_model.setRecursiveFilteringEnabled(True)
+        self.proxy_model.setAutoAcceptChildRows(True)
         self.proxy_model.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         
         self.tree_view = QTreeView()
         self.tree_view.setModel(self.proxy_model)
-        self.tree_view.setRootIndex(self.proxy_model.mapFromSource(self.file_model.index(os.path.abspath("./IRDB"))))
-        
-        # Ocultar columnas excepto Nombre
+        self.tree_view.setAccessibleName("Dispositivos de IRDB")
+        self.tree_view.setUniformRowHeights(True)
         self.tree_view.setHeaderHidden(True)
-        for i in range(1, 4):
-            self.tree_view.setColumnHidden(i, True)
-            
-        self.tree_view.clicked.connect(self.on_tree_clicked)
+        self.tree_view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.tree_view.selectionModel().currentChanged.connect(self.on_device_selected)
         file_browser_layout.addWidget(self.tree_view)
+        if not self.file_model.rowCount():
+            self.search_box.setEnabled(False)
+            self.tree_view.hide()
+            hint = styled_label("No se encontró IRDB. Ejecuta git submodule update --init IRDB.", "hint")
+            hint.setWordWrap(True)
+            file_browser_layout.addWidget(hint)
+            file_browser_layout.addStretch()
         
         splitter.addWidget(file_browser_widget)
 
-        # --- Medio: Feed de Video ---
-        video_widget = QWidget()
-        video_layout = QVBoxLayout(video_widget)
-        video_layout.setContentsMargins(0, 0, 0, 0)
-        video_layout.setSpacing(10)
-        
-        # Estado de conexión
-        self.status_label = QLabel("Conectando...")
-        self.status_label.setObjectName("title")
-        video_layout.addWidget(self.status_label)
-        
-        self.image_label = QLabel(self)
-        self.image_label.setMinimumSize(640, 480)
-        self.image_label.setText("Iniciando Cámara...")
-        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image_label.setStyleSheet("background-color: #16213e; border-radius: 12px;")
-        video_layout.addWidget(self.image_label)
-        
+        video_widget, video_layout = make_panel("Vista de cámara")
+        self.image_label = CameraPreview()
+        video_layout.addWidget(self.image_label, stretch=1)
+        video_layout.addWidget(styled_label("Actividad", "section"))
         self.gesture_log = QTextEdit()
         self.gesture_log.setReadOnly(True)
-        self.gesture_log.setMaximumHeight(150)
-        self.gesture_log.setPlaceholderText("Los mensajes aparecerán aquí...")
+        self.gesture_log.setAccessibleName("Actividad de gestos y ESP32")
+        self.gesture_log.document().setMaximumBlockCount(200)
+        self.gesture_log.setFixedHeight(95)
+        self.gesture_log.setPlaceholderText("Aquí aparecerán los gestos y las respuestas del ESP32.")
         video_layout.addWidget(self.gesture_log)
         
         splitter.addWidget(video_widget)
 
-        # --- Lado Derecho: Tabla de Comandos IR ---
-        commands_widget = QWidget()
-        commands_layout = QVBoxLayout(commands_widget)
-        commands_layout.setContentsMargins(0, 0, 0, 0)
-        commands_layout.setSpacing(10)
-        
-        self.file_label = QLabel("Ningún archivo cargado")
-        self.file_label.setObjectName("title")
+        commands_widget, commands_layout = make_panel("Comandos IR")
+        self.file_label = styled_label("Selecciona un dispositivo para ver sus comandos.", "hint")
+        self.file_label.setTextFormat(Qt.TextFormat.PlainText)
         self.file_label.setWordWrap(True)
         commands_layout.addWidget(self.file_label)
 
         self.table = QTableWidget()
+        self.table.setAccessibleName("Comandos del dispositivo")
         self.table.setColumnCount(3)
-        self.table.setHorizontalHeaderLabels(["Nombre", "Protocolo", "Comando"])
+        self.table.setHorizontalHeaderLabels(["Nombre", "Protocolo", "Código"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().hide()
         self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         commands_layout.addWidget(self.table)
         
         splitter.addWidget(commands_widget)
 
-        # Establecer tamaños iniciales del separador
-        splitter.setSizes([300, 600, 350])
+        splitter.setSizes([236, 524, 368])
+        splitter.setStretchFactor(1, 1)
 
         # Iniciar Hilo de Video
         self.thread = VideoThread()
@@ -536,6 +535,7 @@ class MainWindow(QMainWindow):
         self.thread.gesture_signal.connect(self.on_gesture_detected)
         self.thread.serial_response_signal.connect(self.on_serial_response)
         self.thread.connection_status_signal.connect(self.on_connection_status)
+        self.thread.camera_status_signal.connect(self.on_camera_status)
         self.thread.start()
 
     def filter_files(self, text):
@@ -547,31 +547,41 @@ class MainWindow(QMainWindow):
         else:
             self.tree_view.collapseAll()
 
-    def on_tree_clicked(self, index):
-        """Manejar clic en nodo del árbol"""
-        source_index = self.proxy_model.mapToSource(index)
-        file_path = self.file_model.filePath(source_index)
-        
-        if os.path.isfile(file_path) and file_path.endswith('.ir'):
+    def on_device_selected(self, index):
+        file_path = index.data(DEVICE_PATH)
+        if file_path:
             self.load_ir_file(file_path)
 
     @pyqtSlot(bool)
     def on_connection_status(self, connected):
         if connected and self.thread.ser:
-            self.status_label.setText(f"ESP32 Conectado ({self.thread.ser.port})")
-            self.status_label.setStyleSheet("color: #00ff88;")
+            self.status_label.setText("ESP32 conectado")
+            self.status_label.setToolTip(self.thread.ser.port)
+            state = "live"
         else:
-            self.status_label.setText("ESP32 No Conectado (Modo Simulación)")
-            self.status_label.setStyleSheet("color: #ff6b6b;")
+            self.status_label.setText("ESP32 · Simulación")
+            self.status_label.setToolTip("El ESP32 no está conectado; no se enviarán señales IR.")
+            state = "offline"
+        self.status_label.setProperty("state", state)
+        style = self.status_label.style()
+        style.unpolish(self.status_label)
+        style.polish(self.status_label)
+        self.status_label.update()
+
+    @pyqtSlot(bool)
+    def on_camera_status(self, ready):
+        if not ready:
+            self.image_label.set_frame(QImage())
+            self.image_label.setText("Sin imagen de la cámara.\nComprueba la conexión y los permisos.")
 
     @pyqtSlot(QImage)
     def update_image(self, qt_img):
-        self.image_label.setPixmap(QPixmap.fromImage(qt_img))
+        self.image_label.set_frame(qt_img)
 
     @pyqtSlot(str)
     def on_serial_response(self, response):
         """Mostrar respuesta ESP32 en log"""
-        self.gesture_log.append(f"<span style='color:#00d9ff;'>ESP32:</span> {response}")
+        self.gesture_log.append(f"<b>ESP32:</b> {escape(response)}")
         sb = self.gesture_log.verticalScrollBar()
         sb.setValue(sb.maximum())
 
@@ -579,7 +589,7 @@ class MainWindow(QMainWindow):
     def on_gesture_detected(self, gesture_name):
         """Manejar detección de gesto y enviar comando IR"""
         if not self.ir_commands:
-            self.gesture_log.append(f"<span style='color:#ffaa00;'>{gesture_name}</span> - No hay archivo IR cargado")
+            self.gesture_log.append(f"<b>{gesture_name}</b> · Selecciona un dispositivo primero.")
             return
             
         ir_cmd = self.find_ir_command_for_gesture(gesture_name)
@@ -608,9 +618,9 @@ class MainWindow(QMainWindow):
             serial_cmd = f"!{protocol}:{address}:{command}\n"
             self.thread.send_serial_signal.emit(serial_cmd)
             
-            self.gesture_log.append(f"<span style='color:#00ff88;'>{gesture_name}</span> → {ir_cmd['name']}")
+            self.gesture_log.append(f"<b>{gesture_name}</b> → {escape(ir_cmd['name'])}")
         else:
-            self.gesture_log.append(f"<span style='color:#ff6b6b;'>{gesture_name}</span> - No hay comando asociado")
+            self.gesture_log.append(f"<b>{gesture_name}</b> · Sin comando asociado.")
         
         sb = self.gesture_log.verticalScrollBar()
         sb.setValue(sb.maximum())
@@ -626,13 +636,13 @@ class MainWindow(QMainWindow):
         return None
 
     def load_ir_file(self, file_path):
-        model_name = os.path.basename(file_path).replace(".ir", "")
-        self.file_label.setText(f"{model_name}")
+        model_name = Path(file_path).stem
         
         if self.thread.isRunning():
             self.thread.send_serial_signal.emit(f"#{model_name}\n")
             
         commands = parse_ir_file(file_path)
+        self.file_label.setText(f"{model_name} · {len(commands)} comandos")
         
         self.ir_commands = {}
         for cmd in commands:
@@ -641,16 +651,16 @@ class MainWindow(QMainWindow):
                 self.ir_commands[name] = cmd
         
         self.populate_table(commands)
-        self.gesture_log.append(f"📂 <span style='color:#00d9ff;'>Cargado:</span> {model_name} ({len(commands)} comandos)")
+        self.gesture_log.append(f"<b>Dispositivo cargado:</b> {escape(model_name)}")
 
     def populate_table(self, commands):
-        self.table.setRowCount(0)
-        for cmd in commands:
-            row = self.table.rowCount()
-            self.table.insertRow(row)
-            self.table.setItem(row, 0, QTableWidgetItem(cmd.get('name', '')))
-            self.table.setItem(row, 1, QTableWidgetItem(cmd.get('protocol', '')))
-            self.table.setItem(row, 2, QTableWidgetItem(cmd.get('command', '')))
+        self.table.setRowCount(len(commands))
+        for row, cmd in enumerate(commands):
+            for column, key in enumerate(("name", "protocol", "command")):
+                value = cmd.get(key, "")
+                item = QTableWidgetItem(value)
+                item.setToolTip(escape(value))
+                self.table.setItem(row, column, item)
 
     def closeEvent(self, event):
         self.thread.stop()
@@ -658,7 +668,6 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    app.setStyleSheet(LIGHT_STYLE)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

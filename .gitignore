@@ -1,11 +1,12 @@
-
-# Entornos locales, dependencias y archivos generados
+# Python, PlatformIO, and local files
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-node_modules/
-.angular/
+.pio/
+.pytest_cache/
+.idea/
+.vscode/
 .env
 .env.*
 !.env.example

@@ -1,92 +1,25 @@
-# Hand Gesture TV Remote
+# ESP32 firmware
 
-Control remoto IR mediante gestos de mano usando Python/OpenCV + ESP32.
+[Desktop setup](../README.md) · [Español](#español)
 
-## 1. Arduino Code (`arduino_remote/`)
+1. Open [`arduino_remote.ino`](arduino_remote/arduino_remote.ino) in Arduino IDE.
+2. Install the **esp32** board package by Espressif and the **IRremote** library by Armin Joachimsmeyer (Arduino-IRremote, series 4.x). This sketch uses `IRremote.hpp`, not `IRremoteESP8266`.
+3. Select **ESP32 Dev Module** (or your actual board) and its serial port. Connect the IR LED circuit to GPIO 4. GPIO 2 is used as a status indicator.
+4. Upload the sketch. Close the serial monitor before starting the Python app so it can open the port at 115200 baud.
 
-### Instalación
-1. Abrir `arduino_remote.ino` en **Arduino IDE**
-2. Instalar la librería **IRremoteESP8266**:
-   - Sketch → Include Library → Manage Libraries
-   - Buscar "IRremoteESP8266" por David Conran
-   - Instalar
-3. Seleccionar Board: **ESP32 Dev Module**
-4. Conectar ESP32 y seleccionar el puerto correcto
-5. Subir el sketch
+## Standalone gesture example
 
-### Hardware
-- **ESP32** Dev Module
-- **LED IR** conectado al GPIO4 (configurable en el código)
-- LED integrado en GPIO2 como indicador visual
+The [desktop app](../README.md) can browse device codes from Flipper-IRDB. The standalone [Python example](python_detection/detect_hands.py) instead sends the sketch’s built-in Samsung commands. It uses the same Python environment; set `SERIAL_PORT` and `CAMERA_INDEX` in the script, then run from the repository root:
 
-### Comandos Serial (115200 baud)
-| Comando | Acción |
-|---------|--------|
-| `P` | Power On/Off |
-| `M` | Mute |
-| `U` | Subir Volumen |
-| `D` | Bajar Volumen |
-| `N` | Canal Siguiente |
-| `L` | Canal Anterior |
-| `S` | Cambiar Fuente |
-
----
-
-## 2. Python Code (`python_detection/`)
-
-### Instalación
 ```bash
-pip install opencv-python mediapipe pyserial
+python separated_code/python_detection/detect_hands.py
 ```
 
-### Configuración
-Editar `detect_hands.py` si es necesario:
-- `SERIAL_PORT`: Puerto del ESP32 (`/dev/ttyUSB0` en Linux, `COM3` en Windows)
-- `CAMERA_INDEX`: Índice de la cámara (0 por defecto)
+## Español
 
-### Ejecución
-```bash
-python detect_hands.py
-```
+1. Abre [`arduino_remote.ino`](arduino_remote/arduino_remote.ino) en Arduino IDE.
+2. Instala el paquete de placas **esp32** de Espressif y la biblioteca **IRremote** de Armin Joachimsmeyer (Arduino-IRremote, serie 4.x). El sketch usa `IRremote.hpp`, no `IRremoteESP8266`.
+3. Selecciona **ESP32 Dev Module** (o tu modelo) y el puerto correspondiente. Conecta el circuito del LED IR a GPIO 4. GPIO 2 es el indicador de estado.
+4. Sube el sketch y cierra el monitor serie antes de iniciar la app, que abre el puerto a 115200 baudios.
 
----
-
-## 3. Códigos IR (IRDB)
-
-Los códigos IR están en el directorio `IRDB/` (repositorio Flipper-IRDB).
-
-### Estructura de archivos .ir
-```
-protocol: Samsung32
-address: 07 00 00 00
-command: 02 00 00 00
-```
-
-### Categorías disponibles
-- `TVs/` - Televisores (Samsung, LG, Sony, etc.)
-- `ACs/` - Aires acondicionados
-- `SoundBars/` - Barras de sonido
-- `Projectors/` - Proyectores
-- Y muchas más...
-
-### Fuentes de códigos
-- **IRDB incluido**: Ya tienes miles de códigos en `./IRDB/`
-- **Repositorio original**: [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)
-- **Capturar códigos**: Usar receptor IR (VS1838B) con sketch de ejemplo de IRremoteESP8266
-
----
-
-## Uso
-
-1. Conectar ESP32 al PC
-2. Subir el código Arduino
-3. Ejecutar el script Python
-4. Apuntar la cámara hacia ti
-5. Realizar gestos:
-   - 🖐️ Mano abierta → Power
-   - ✊ Puño → Mute
-   - 👍 Pulgar arriba → Vol+
-   - 👎 Pulgar abajo → Vol-
-   - ☝️ Un dedo → Canal+
-   - ✌️ Dos dedos → Canal-
-   - 🤟 Tres dedos → Source
+La [app de escritorio](../README.md#español) permite explorar códigos de Flipper-IRDB. El [ejemplo de Python sin interfaz Qt](python_detection/detect_hands.py) envía los comandos Samsung integrados en el sketch. Usa el mismo entorno Python; ajusta `SERIAL_PORT` y `CAMERA_INDEX` y ejecuta `python separated_code/python_detection/detect_hands.py` desde la raíz.
